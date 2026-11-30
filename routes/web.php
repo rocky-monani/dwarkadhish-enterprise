@@ -86,5 +86,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::get('/settings/test-connection', [SettingsController::class, 'testConnection'])->name('settings.test_connection');
+        Route::post('/settings/test-reminder', [SettingsController::class, 'testReminder'])->name('settings.test_reminder');
+        Route::post('/settings/run-reminders', [SettingsController::class, 'runReminders'])->name('settings.run_reminders');
+        Route::post('/settings/whatsapp-login', [SettingsController::class, 'openWhatsAppLogin'])->name('settings.whatsapp_login');
     });
 });

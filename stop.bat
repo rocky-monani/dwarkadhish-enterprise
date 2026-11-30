@@ -19,6 +19,16 @@ if exist "D:\xampp\php\php.exe" (
 
 if defined PHP_DIR set "PATH=%PHP_DIR%;%PATH%"
 
+:: 0. Send 6+ Day Pending Case WhatsApp Reminders before shutting down servers
+echo [0/4] Checking ^& sending 6+ day pending case WhatsApp reminders...
+where php >nul 2>nul
+if %errorlevel% equ 0 (
+    call php artisan cases:send-reminders
+) else (
+    echo       [NOTICE] PHP not in PATH, skipping case reminders.
+)
+echo.
+
 :: 1. Create Automatic Timestamped Database Backup before shutdown
 echo [1/4] Creating automatic database backup before shutdown...
 where php >nul 2>nul
@@ -41,7 +51,7 @@ taskkill /F /IM php.exe /T 2>nul
 :: 3. Terminate Node Automation Server & Automation Browser processes
 echo [3/4] Terminating Node Automation Server & Automation Browser processes...
 taskkill /F /IM node.exe /T 2>nul
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name = 'chrome.exe'\" | Where-Object { $_.CommandLine -like '*browser-profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" 2>nul
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name = 'chrome.exe' OR name = 'brave.exe'\" | Where-Object { $_.CommandLine -like '*browser-profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" 2>nul
 powershell -NoProfile -Command "Get-ChildItem -Path '%~dp0automation\browser-profile' -Recurse -File -Include '*Singleton*','*.lock','lockfile' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue" 2>nul
 
 :: 4. Terminate XAMPP Apache & MySQL on D: drive

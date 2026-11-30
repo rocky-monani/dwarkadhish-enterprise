@@ -80,6 +80,8 @@ if defined XAMPP_DIR (
 :: 4. Start Node Playwright Automation Server (Port 3000)
 echo.
 echo [2/4] Starting Battery Connect Node Automation Server (Port 3000)...
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":3000" ^| findstr "LISTENING"') do taskkill /F /PID %%a >nul 2>&1
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name = 'chrome.exe' OR name = 'brave.exe'\" | Where-Object { $_.CommandLine -like '*browser-profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" 2>nul
 powershell -NoProfile -Command "Get-ChildItem -Path '%~dp0automation\browser-profile' -Recurse -File -Include '*Singleton*','*.lock','lockfile' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue" 2>nul
 if exist "%~dp0automation" (
     if not exist "%~dp0automation\node_modules" (
