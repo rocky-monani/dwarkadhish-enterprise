@@ -260,32 +260,49 @@ async function createCrmServiceRequest(payload) {
 
         const retOptSelector = 'div[role="option"][data-recid]:visible, [role="option"].slds-listbox__option_entity:visible';
         await page.locator(retOptSelector).first().waitFor({ state: 'visible', timeout: 6000 }).catch(() => {});
+        // Allow Salesforce debounced lookup re-render to settle before picking option
+        await page.waitForTimeout(800);
 
-        const retOpts = page.locator(retOptSelector);
-        const retCount = await retOpts.count();
         const targetRetLower = String(retailer_name).trim().toLowerCase();
-        let exactPrefixIdx = -1;
-        let containsIdx = -1;
+        let retClicked = false;
+        for (let retAttempt = 0; retAttempt < 2 && !retClicked; retAttempt++) {
+            const retOpts = page.locator(retOptSelector);
+            const retCount = await retOpts.count();
+            let exactPrefixIdx = -1;
+            let containsIdx = -1;
 
-        for (let i = 0; i < retCount; i++) {
-            const rawTxt = (await retOpts.nth(i).innerText().catch(() => '')).replace(/^icon\s*/i, '').trim();
-            const lowerTxt = rawTxt.toLowerCase();
-            if (lowerTxt.startsWith(targetRetLower)) {
-                exactPrefixIdx = i;
-                break;
+            for (let i = 0; i < retCount; i++) {
+                const rawTxt = (await retOpts.nth(i).innerText().catch(() => '')).replace(/^icon\s*/i, '').trim();
+                const lowerTxt = rawTxt.toLowerCase();
+                if (lowerTxt.startsWith(targetRetLower)) {
+                    exactPrefixIdx = i;
+                    break;
+                }
+                if (containsIdx === -1 && lowerTxt.includes(targetRetLower)) {
+                    containsIdx = i;
+                }
             }
-            if (containsIdx === -1 && lowerTxt.includes(targetRetLower)) {
-                containsIdx = i;
+
+            const pickedRetIdx = exactPrefixIdx !== -1 ? exactPrefixIdx : (containsIdx !== -1 ? containsIdx : (retCount > 0 ? 0 : -1));
+            if (pickedRetIdx === -1) {
+                throw new Error(`Retailer "${retailer_name}" not found in dropdown list.`);
+            }
+
+            const chosen = retOpts.nth(pickedRetIdx);
+            const recId = await chosen.getAttribute('data-recid').catch(() => null);
+            const targetOpt = recId
+                ? page.locator(`div[role="option"][data-recid="${recId}"]:visible`).first()
+                : chosen;
+
+            try {
+                await targetOpt.click({ timeout: 5000 });
+                retClicked = true;
+            } catch (clickErr) {
+                if (retAttempt === 1) throw clickErr;
+                await retailerInput.click().catch(() => {});
+                await page.waitForTimeout(1000);
             }
         }
-
-        const pickedRetIdx = exactPrefixIdx !== -1 ? exactPrefixIdx : (containsIdx !== -1 ? containsIdx : (retCount > 0 ? 0 : -1));
-        if (pickedRetIdx === -1) {
-            throw new Error(`Retailer "${retailer_name}" not found in dropdown list.`);
-        }
-        const retailerOpt = retOpts.nth(pickedRetIdx);
-        await retailerOpt.scrollIntoViewIfNeeded();
-        await retailerOpt.click();
         await page.waitForTimeout(600);
 
         // 5. Customer Details -> read Mobile No. (disabled) & fill Customer Name
