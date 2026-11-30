@@ -70,6 +70,12 @@
                 </div>
             </div>
 
+            <div class="form-group">
+                <label for="default_crm_retailer_name" class="form-label">Default CRM retailer name (for Customer walk-in entries)</label>
+                <input type="text" id="default_crm_retailer_name" name="default_crm_retailer_name" class="form-control" value="{{ old('default_crm_retailer_name', $settings['default_crm_retailer_name'] ?? 'DWARKADHISH ENTERPRISE') }}" required>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Used automatically in the Salesforce Retailer dropdown when an entry is marked as Customer.</div>
+            </div>
+
             <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
                 <button type="submit" class="btn btn-primary">
                     Save configuration

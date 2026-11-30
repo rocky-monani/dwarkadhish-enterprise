@@ -10,9 +10,13 @@ if (!fs.existsSync(profileDir)) {
     fs.mkdirSync(profileDir, { recursive: true });
 }
 
-// Locate Google Chrome Executable on Windows (Chrome only)
+// Locate Brave or Google Chrome Executable on Windows
 function getChromeExecutable() {
     const candidates = [
+        'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+        'C:\\Program Files (x86)\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe') : null,
+        'D:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
         process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Google\\Chrome\\Application\\chrome.exe') : null,
@@ -30,7 +34,10 @@ function getChromeExecutable() {
     return undefined;
 }
 
-// Locate Chrome User Data Path on Windows
+// Locate Brave or Chrome User Data Path on Windows
+const braveUserData = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'BraveSoftware\\Brave-Browser\\User Data')
+    : null;
 const chromeUserData = process.env.LOCALAPPDATA 
     ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\User Data')
     : null;
@@ -53,7 +60,7 @@ function removeLockFiles(dir) {
 function killStaleProfileProcesses() {
     try {
         execSync(
-            'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = \'chrome.exe\'\\" | Where-Object { $_.CommandLine -like \'*browser-profile*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+            'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name = \'chrome.exe\' OR name = \'brave.exe\'\\" | Where-Object { $_.CommandLine -like \'*browser-profile*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
             { timeout: 4000, stdio: 'ignore' }
         );
     } catch(e){}
@@ -94,14 +101,16 @@ function syncInstalledBrowserProfile() {
         return;
     }
 
-    if (chromeUserData && fs.existsSync(chromeUserData)) {
-        logger.info(`Syncing initial Google Chrome session from: ${chromeUserData} ...`);
-        const srcDefault = path.join(chromeUserData, 'Default');
+    const sourceUserData = (braveUserData && fs.existsSync(braveUserData)) ? braveUserData : chromeUserData;
+
+    if (sourceUserData && fs.existsSync(sourceUserData)) {
+        logger.info(`Syncing initial browser session from: ${sourceUserData} ...`);
+        const srcDefault = path.join(sourceUserData, 'Default');
         const destDefault = path.join(profileDir, 'Default');
 
         copyDirRecursive(srcDefault, destDefault);
 
-        const srcLocalState = path.join(chromeUserData, 'Local State');
+        const srcLocalState = path.join(sourceUserData, 'Local State');
         if (fs.existsSync(srcLocalState)) {
             try { fs.copyFileSync(srcLocalState, path.join(profileDir, 'Local State')); } catch(e){}
         }
@@ -115,9 +124,16 @@ let persistentContext = null;
 async function getBrowserContext(headless = true) {
     if (persistentContext) {
         try {
-            if (typeof persistentContext.isConnected === 'function' ? persistentContext.isConnected() : true) {
-                return persistentContext;
+            const b = typeof persistentContext.browser === 'function' ? persistentContext.browser() : null;
+            if (b && b.isConnected()) {
+                // Verify context isn't closed by accessing pages()
+                persistentContext.pages();
+                if (persistentContext) {
+        persistentContext.on('close', () => { persistentContext = null; });
+    }
+    return persistentContext;
             }
+            persistentContext = null;
         } catch (e) {
             persistentContext = null;
         }
@@ -130,7 +146,10 @@ async function getBrowserContext(headless = true) {
         if (contexts && contexts.length > 0) {
             logger.info('Connected to active desktop Google Chrome session via CDP port 9222!');
             persistentContext = contexts[0];
-            return persistentContext;
+            if (persistentContext) {
+        persistentContext.on('close', () => { persistentContext = null; });
+    }
+    return persistentContext;
         }
     } catch (e) {
         // CDP not active, continue to persistent context
@@ -191,6 +210,9 @@ async function getBrowserContext(headless = true) {
         }
     }
 
+    if (persistentContext) {
+        persistentContext.on('close', () => { persistentContext = null; });
+    }
     return persistentContext;
 }
 
@@ -214,15 +236,15 @@ async function closeContext() {
 /**
  * Launch headed Google Chrome window with persistent profile for operator login
  */
-async function launchHeadedLogin() {
-    logger.info('Launching Google Chrome for interactive Battery Connect login...');
+async function launchHeadedLogin(customUrl = null) {
+    logger.info('Launching Google Chrome for interactive login...', { customUrl });
     await closeContext();
 
     killStaleProfileProcesses();
     removeLockFiles(profileDir);
 
     const chromeExe = getChromeExecutable();
-    const targetUrl = selectors.targetUrl || 'https://batteryconnect.com/amaron/app/warranty/register';
+    const targetUrl = customUrl || selectors.targetUrl || 'https://batteryconnect.com/amaron/app/warranty/register';
 
     try {
         const headedContext = await chromium.launchPersistentContext(profileDir, {

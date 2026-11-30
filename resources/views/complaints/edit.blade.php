@@ -34,6 +34,14 @@
                     </div>
 
                     <div class="form-group">
+                        <label class="form-label" for="battery_source">Battery Source (AF / OEM)</label>
+                        <select name="battery_source" id="battery_source" class="form-control">
+                            <option value="AF" {{ old('battery_source', $complaint->battery_source ?? 'AF') === 'AF' ? 'selected' : '' }}>AF (Aftermarket)</option>
+                            <option value="OEM" {{ old('battery_source', $complaint->battery_source ?? 'AF') === 'OEM' ? 'selected' : '' }}>OEM (Skip Auto CRM)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
                         <label class="form-label" for="battery_serial_number">Battery Serial Number <span
                                 style="color:red;">*</span></label>
                         <input type="text" name="battery_serial_number" id="battery_serial_number" class="form-control"
@@ -74,6 +82,20 @@
                 </h3>
 
                 <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="party_type">Entry For</label>
+                        <select name="party_type" id="party_type" class="form-control" onchange="document.getElementById('edit_retailer_wrap').style.display = this.value === 'retailer' ? 'block' : 'none';">
+                            <option value="customer" {{ old('party_type', $complaint->party_type ?? 'customer') === 'customer' ? 'selected' : '' }}>Customer</option>
+                            <option value="retailer" {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'selected' : '' }}>Retailer</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" id="edit_retailer_wrap" style="display: {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'block' : 'none' }};">
+                        <label class="form-label" for="retailer_name">Official Registered Retailer Name</label>
+                        <input type="text" name="retailer_name" id="retailer_name" class="form-control"
+                            value="{{ old('retailer_name', $complaint->retailer_name) }}" placeholder="Exact name on Amaron portal">
+                    </div>
+
                     <div class="form-group">
                         <label class="form-label" for="customer_name">Customer Name <span
                                 style="color:red;">*</span></label>

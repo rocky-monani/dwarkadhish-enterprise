@@ -46,6 +46,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/complaints/reset-print-today', [PrintController::class, 'resetPrintToday'])->name('complaints.reset_print_today');
         Route::delete('/complaints/{id}', [BatteryComplaintController::class, 'destroy'])->name('complaints.destroy');
         Route::post('/complaints/{id}/case-number', [BatteryComplaintController::class, 'updateCaseNumber'])->name('complaints.update_case_number');
+        Route::get('/complaints/auto-create-crm-list', [BatteryComplaintController::class, 'autoCreateCrmEligibleList'])->name('complaints.auto_create_crm_list');
+        Route::post('/complaints/{id}/auto-create-case', [BatteryComplaintController::class, 'autoCreateCrmCase'])->name('complaints.auto_create_case');
+        Route::get('/complaints/{id}/auto-create-case/status', [BatteryComplaintController::class, 'autoCreateCrmCaseStatus'])->name('complaints.auto_create_case_status');
+        Route::post('/crm/open-login', [BatteryComplaintController::class, 'openCrmLoginBrowser'])->name('crm.open_login');
         Route::post('/complaints/{id}/customer-mobile', [BatteryComplaintController::class, 'updateCustomerMobile'])->name('complaints.update_customer_mobile');
         Route::post('/complaints/{id}/reg-type', [BatteryComplaintController::class, 'updateRegType'])->name('complaints.update_reg_type');
     });

@@ -12,9 +12,9 @@
                 <h2 style="font-size: 18px; font-weight: 600; color: var(--text-main); margin: 0;">
                     Pending cases &amp; CRM entry
                 </h2>
-                <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+                <!-- <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
                     Showing today's open pending cases and unprinted entries for CRM case entry and receipt printing.
-                </p>
+                </p> -->
             </div>
 
             <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
@@ -33,8 +33,16 @@
                     </div>
                 </div>
 
-                <!-- Today's 2W & 4W Batch Print -->
+                <!-- Today's 2W & 4W Batch Print + CRM Login & Auto Create All -->
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    @if(!auth()->user()?->isViewer())
+                    <button type="button" onclick="openCrmLoginBrowser()" class="btn btn-outline" title="Open Amara Raja Salesforce CRM portal in Brave/Chrome to log in">
+                        CRM portal login
+                    </button>
+                    <button type="button" onclick="startAutoCreateAllCrmCases()" class="btn btn-primary" title="Find today's eligible open complaints and auto-create CRM cases + inspection details sequentially">
+                        Auto create all
+                    </button>
+                    @endif
                     @if($unprintedToday2WCount > 0)
                         <a href="{{ route('complaints.print_batch_today', ['category' => 'TW']) }}" target="_blank" class="btn btn-warning tabular">
                             Print 2W ({{ $unprintedToday2WCount }})
@@ -193,6 +201,9 @@
                                         <span style="width: 6px; height: 6px; border-radius: 50%; background-color: {{ $complaint->battery_type === 'TW' ? '#d97706' : '#0284c7' }};"></span>
                                         {{ $complaint->battery_type }}
                                     </span>
+                                    @if(strtoupper($complaint->battery_source ?? 'AF') === 'OEM')
+                                        <span class="badge badge-closed" style="font-size: 11px;">OEM</span>
+                                    @endif
                                     <span style="font-weight: 500; color: var(--text-main); font-family: 'JetBrains Mono', monospace;">{{ $complaint->product_model ?: '-' }}</span>
                                 </div>
 
@@ -211,10 +222,13 @@
 
                             <td>
                                 <div style="font-weight: 500; color: var(--text-main);">{{ $complaint->customer_name }}</div>
+                                @if(($complaint->party_type ?? 'customer') === 'retailer' && !empty($complaint->retailer_name))
+                                    <div style="font-size: 11px; color: var(--primary-dark); font-weight: 500;">Retailer: {{ $complaint->retailer_name }}</div>
+                                @endif
                                 @if($complaint->customer_mobile)
-                                    <div class="tabular" style="font-size: 12px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">{{ $complaint->customer_mobile }}</div>
+                                    <div id="mobile_display_{{ $complaint->id }}" class="tabular" style="font-size: 12px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">{{ $complaint->customer_mobile }}</div>
                                 @elseif(!auth()->user()?->isViewer())
-                                    <div style="display: flex; align-items: center; gap: 6px; margin-top: 4px;">
+                                    <div id="mobile_wrap_{{ $complaint->id }}" style="display: flex; align-items: center; gap: 6px; margin-top: 4px;">
                                         <input type="text" id="mobile_input_{{ $complaint->id }}" class="form-control" style="height: 28px; padding: 0 8px; font-size: 12px; font-family: 'JetBrains Mono', monospace; width: 116px; border-color: #d97706;" placeholder="Mobile no" maxlength="15">
                                         <button type="button" class="btn btn-outline" style="height: 28px; padding: 0 10px; font-size: 12px;" onclick="saveCustomerMobile({{ $complaint->id }})">
                                             Save
@@ -239,6 +253,7 @@
                             </td>
 
                             <td>
+                                @php $ineligibleReason = $complaint->getCrmIneligibleReason(); @endphp
                                 @if($complaint->isLeadTimeExceeded())
                                     <div style="margin-bottom: 6px;">
                                         <span class="badge badge-closed tabular">Lead time &gt; 90d ({{ $complaint->lead_time_days }}d) — do not enter</span>
@@ -249,12 +264,20 @@
                                         {{ $complaint->case_number ?: '—' }}
                                     </span>
                                 @else
-                                    <div style="display: flex; align-items: center; gap: 8px;">
-                                        <input type="text" id="case_input_{{ $complaint->id }}" class="form-control" style="height: 32px; padding: 0 10px; font-size: 13px; font-family: 'JetBrains Mono', monospace; border-color: {{ $complaint->isLeadTimeExceeded() ? '#dc2626' : (empty($complaint->case_number) ? '#d97706' : 'rgba(23,23,23,0.16)') }};" value="{{ $complaint->case_number }}" placeholder="{{ $complaint->isLeadTimeExceeded() ? 'Lead time > 90d' : ($complaint->is_prorata ? 'Optional (pro-rata)' : 'CRM case no') }}">
-                                        <button type="button" class="btn btn-outline" style="height: 32px; padding: 0 12px; font-size: 12px;" onclick="saveCaseNumber({{ $complaint->id }})">
+                                    <div style="display: flex; align-items: center; gap: 6px;">
+                                        <input type="text" id="case_input_{{ $complaint->id }}" class="form-control" style="height: 32px; padding: 0 10px; font-size: 13px; font-family: 'JetBrains Mono', monospace; min-width: 130px; border-color: {{ $complaint->isLeadTimeExceeded() ? '#dc2626' : (empty($complaint->case_number) ? '#d97706' : 'rgba(23,23,23,0.16)') }};" value="{{ $complaint->case_number }}" placeholder="{{ $complaint->isLeadTimeExceeded() ? 'Lead time > 90d' : ($complaint->is_prorata ? 'Optional (pro-rata)' : 'CRM case no') }}">
+                                        <button type="button" class="btn btn-outline" style="height: 32px; padding: 0 10px; font-size: 12px;" onclick="saveCaseNumber({{ $complaint->id }})">
                                             Save
                                         </button>
+                                        @if($ineligibleReason === null)
+                                            <button type="button" id="btn_auto_crm_{{ $complaint->id }}" class="btn btn-primary" style="height: 32px; padding: 0 10px; font-size: 12px;" onclick="autoCreateCrmCase({{ $complaint->id }})" title="Automatically create CRM Service Request + Inspection Details on Amaron portal">
+                                                Auto create
+                                            </button>
+                                        @endif
                                     </div>
+                                    @if($ineligibleReason !== null && empty($complaint->case_number) && !$complaint->isLeadTimeExceeded())
+                                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">{{ $ineligibleReason }}</div>
+                                    @endif
                                 @endif
                             </td>
 
@@ -288,6 +311,53 @@
         @endif
     </div>
 
+</div>
+
+<!-- Auto Create All CRM Cases Modal -->
+<div id="crm_batch_modal_overlay" class="modal-overlay" style="z-index: 1060;">
+    <div class="modal-card" style="max-width: 680px; width: 95%;">
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 16px;">
+            <h3 class="modal-title" style="margin-bottom: 0;">Auto create all CRM cases</h3>
+            <button type="button" onclick="closeCrmBatchModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 500; margin-bottom: 6px;">
+                <span id="crm_batch_label">Preparing eligible complaints...</span>
+                <span id="crm_batch_pct" class="tabular">0%</span>
+            </div>
+            <div style="width: 100%; height: 8px; background-color: var(--raised-bg); border-radius: 4px; overflow: hidden;">
+                <div id="crm_batch_bar" style="width: 0%; height: 100%; background-color: var(--primary); transition: width 0.2s linear;"></div>
+            </div>
+            <div id="crm_batch_status" style="font-size: 12px; color: var(--text-muted); margin-top: 6px; font-family: 'JetBrains Mono', monospace;">
+                Scanning eligible open cases...
+            </div>
+        </div>
+
+        <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 16px;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Complaint</th>
+                        <th>Serial</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th style="text-align: right;">CRM case</th>
+                    </tr>
+                </thead>
+                <tbody id="crm_batch_tbody"></tbody>
+            </table>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <button type="button" id="btn_stop_crm_batch" onclick="stopCrmBatchProcess()" class="btn btn-warning" style="height: 32px; padding: 0 12px; font-size: 12px;">
+                Stop
+            </button>
+            <button type="button" id="btn_done_crm_batch" onclick="closeCrmBatchModal(true)" class="btn btn-primary" style="display: none;">
+                Done
+            </button>
+        </div>
+    </div>
 </div>
 @endsection
 
@@ -353,6 +423,194 @@ async function saveRegType(complaintId, val) {
         }
     } catch (err) {
         showToast('Failed to save Warranty / RC Status: ' + err.message, 'error');
+    }
+}
+
+async function openCrmLoginBrowser() {
+    try {
+        const data = await safeFetchJson("{{ route('crm.open_login') }}", { method: 'POST' });
+        showToast(data.message || 'Salesforce CRM portal opened in Chrome.', 'info');
+    } catch (err) {
+        showToast('Failed to open CRM portal: ' + err.message, 'error');
+    }
+}
+
+async function runCrmCaseAsync(complaintId) {
+    const startData = await safeFetchJson("{{ url('/complaints') }}/" + complaintId + "/auto-create-case", {
+        method: 'POST',
+        body: JSON.stringify({ async: true })
+    });
+
+    if (!startData.success || startData.status !== 'running' || !startData.job_id) {
+        return startData;
+    }
+
+    for (let i = 0; i < 90; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const pollData = await safeFetchJson("{{ url('/complaints') }}/" + complaintId + "/auto-create-case/status?job_id=" + encodeURIComponent(startData.job_id));
+        if (pollData.status !== 'running') {
+            return pollData;
+        }
+    }
+
+    return {
+        success: false,
+        code: 'TIMEOUT',
+        message: 'CRM automation timed out after 3 minutes.'
+    };
+}
+
+async function autoCreateCrmCase(complaintId) {
+    const btn = document.getElementById('btn_auto_crm_' + complaintId);
+    const input = document.getElementById('case_input_' + complaintId);
+    if (!btn) return;
+
+    const origText = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = 'Creating...';
+    showToast('Automating Salesforce CRM Service Request & Inspection Details...', 'info');
+
+    try {
+        const data = await runCrmCaseAsync(complaintId);
+
+        if (data.success && data.case_number) {
+            if (input) {
+                input.value = data.case_number;
+                input.style.borderColor = '#15803d';
+            }
+            if (data.customer_mobile) {
+                const mobileInput = document.getElementById('mobile_input_' + complaintId);
+                if (mobileInput && !mobileInput.value) {
+                    mobileInput.value = data.customer_mobile;
+                }
+            }
+            btn.style.display = 'none';
+            showToast(data.message || ('CRM Case #' + data.case_number + ' created.'), 'success', 6000);
+        } else if (data.code === 'AUTH_REQUIRED') {
+            showToast('Salesforce CRM login required. Opening browser...', 'warning', 6000);
+            openCrmLoginBrowser();
+        } else {
+            showToast(data.message || 'Auto CRM creation failed.', 'error', 6000);
+        }
+    } catch (err) {
+        showToast('CRM automation error: ' + err.message, 'error', 6000);
+    } finally {
+        btn.disabled = false;
+        btn.innerText = origText;
+    }
+}
+
+let crmBatchAbort = false;
+
+function stopCrmBatchProcess() {
+    crmBatchAbort = true;
+    const st = document.getElementById('crm_batch_status');
+    if (st) st.innerText = 'Stopping after current case...';
+}
+
+function closeCrmBatchModal(reload = false) {
+    document.getElementById('crm_batch_modal_overlay').classList.remove('active');
+    if (reload) location.reload();
+}
+
+async function startAutoCreateAllCrmCases() {
+    crmBatchAbort = false;
+    showToast("Finding today's eligible open complaints for CRM auto-creation...", 'info');
+
+    try {
+        const listData = await safeFetchJson("{{ route('complaints.auto_create_crm_list') }}");
+        const items = listData.results || [];
+        if (items.length === 0) {
+            showToast("No eligible open complaints found for today (OEM, Pro-rata, Lead time > 90d, and existing cases are skipped).", 'info', 5000);
+            return;
+        }
+
+        const modal = document.getElementById('crm_batch_modal_overlay');
+        const tbody = document.getElementById('crm_batch_tbody');
+        const bar = document.getElementById('crm_batch_bar');
+        const pct = document.getElementById('crm_batch_pct');
+        const label = document.getElementById('crm_batch_label');
+        const statusEl = document.getElementById('crm_batch_status');
+        const btnStop = document.getElementById('btn_stop_crm_batch');
+        const btnDone = document.getElementById('btn_done_crm_batch');
+
+        btnStop.style.display = 'inline-flex';
+        btnDone.style.display = 'none';
+        bar.style.width = '0%';
+        pct.innerText = '0%';
+        label.innerText = `0 / ${items.length} processed`;
+        statusEl.innerText = 'Starting Salesforce CRM automation...';
+
+        tbody.innerHTML = items.map(item => `
+            <tr id="crm_batch_row_${item.id}">
+                <td class="tabular" style="font-family: 'JetBrains Mono', monospace;">${item.complaint_number}</td>
+                <td class="tabular" style="font-family: 'JetBrains Mono', monospace;">${item.battery_serial_number}</td>
+                <td>${item.battery_type}</td>
+                <td id="crm_batch_st_${item.id}"><span class="badge badge-pending">Queued</span></td>
+                <td id="crm_batch_res_${item.id}" class="tabular" style="text-align: right; font-family: 'JetBrains Mono', monospace;">-</td>
+            </tr>
+        `).join('');
+
+        modal.classList.add('active');
+
+        let successCount = 0;
+        let failCount = 0;
+
+        for (let i = 0; i < items.length; i++) {
+            if (crmBatchAbort) break;
+
+            const item = items[i];
+            const stCell = document.getElementById('crm_batch_st_' + item.id);
+            const resCell = document.getElementById('crm_batch_res_' + item.id);
+
+            statusEl.innerText = `Processing ${item.complaint_number} (${item.battery_serial_number})...`;
+            if (stCell) stCell.innerHTML = '<span class="badge badge-info">Running...</span>';
+
+            try {
+                const res = await runCrmCaseAsync(item.id);
+
+                if (res.success && res.case_number) {
+                    successCount++;
+                    if (stCell) stCell.innerHTML = '<span class="badge badge-open">Created</span>';
+                    if (resCell) resCell.innerText = res.case_number;
+
+                    const rowInput = document.getElementById('case_input_' + item.id);
+                    if (rowInput) {
+                        rowInput.value = res.case_number;
+                        rowInput.style.borderColor = '#15803d';
+                    }
+                    const rowBtn = document.getElementById('btn_auto_crm_' + item.id);
+                    if (rowBtn) rowBtn.style.display = 'none';
+                } else if (res.code === 'AUTH_REQUIRED') {
+                    failCount++;
+                    if (stCell) stCell.innerHTML = '<span class="badge badge-closed">Auth required</span>';
+                    statusEl.innerText = 'Salesforce session expired. Opening login window...';
+                    openCrmLoginBrowser();
+                    break;
+                } else {
+                    failCount++;
+                    const errText = res.message || res.code || 'Skipped';
+                    if (stCell) stCell.innerHTML = '<span class="badge badge-closed">Skipped</span>';
+                    if (resCell) resCell.innerText = errText.slice(0, 36);
+                }
+            } catch (err) {
+                failCount++;
+                if (stCell) stCell.innerHTML = '<span class="badge badge-closed">Error</span>';
+                if (resCell) resCell.innerText = (err.message || 'Error').slice(0, 36);
+            }
+
+            const done = i + 1;
+            const p = Math.round((done / items.length) * 100);
+            bar.style.width = p + '%';
+            pct.innerText = p + '%';
+            label.innerText = `${done} / ${items.length} processed`;
+        }
+
+        statusEl.innerText = `Finished: ${successCount} created, ${failCount} skipped/failed.`;
+        btnStop.style.display = 'none';
+        btnDone.style.display = 'inline-flex';
+    } catch (err) {
+        showToast('Failed to load eligible CRM complaints: ' + err.message, 'error');
     }
 }
 

@@ -18,6 +18,7 @@ class UpdateBatteryComplaintRequest extends FormRequest
 
         return [
             'battery_type' => 'nullable|string|in:TW,FW,tw,fw',
+            'battery_source' => 'nullable|string|in:AF,OEM,af,oem',
             'battery_serial_number' => 'required|string|max:100',
             'product_model' => 'nullable|string|max:100',
             'product_segment' => 'nullable|string|max:100',
@@ -30,6 +31,8 @@ class UpdateBatteryComplaintRequest extends FormRequest
             'case_number' => 'nullable|string|max:100',
             'complaint_date' => 'required|date',
             'customer_name' => 'required|string|max:150',
+            'party_type' => 'nullable|string|in:customer,retailer',
+            'retailer_name' => 'required_if:party_type,retailer|nullable|string|max:150',
             'customer_mobile' => 'nullable|string|max:25',
             'location' => 'nullable|string|max:100',
             'purchase_date' => 'nullable|date',

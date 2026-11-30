@@ -120,13 +120,34 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="battery_source" class="form-label">Battery Source (AF / OEM) *</label>
+                    <select id="battery_source" name="battery_source" class="form-control">
+                        <option value="AF" {{ old('battery_source', 'AF') === 'AF' ? 'selected' : '' }}>AF (Aftermarket)</option>
+                        <option value="OEM" {{ old('battery_source') === 'OEM' ? 'selected' : '' }}>OEM (Original Equipment — Skip Auto CRM)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
                     <label for="complaint_date" class="form-label">Complaint Date *</label>
                     <input type="date" id="complaint_date" name="complaint_date" class="form-control" value="{{ old('complaint_date', date('Y-m-d')) }}" required>
                 </div>
             </div>
 
-            <!-- Row 2: Customer Name & Customer Mobile Number -->
+            <!-- Row 2: Entry For (Customer / Retailer), Customer Name & Customer Mobile Number -->
             <div class="form-row" style="margin-top: 0.5rem;">
+                <div class="form-group">
+                    <label for="party_type" class="form-label">Entry For (Customer / Retailer) *</label>
+                    <select id="party_type" name="party_type" class="form-control">
+                        <option value="customer" {{ old('party_type', 'customer') === 'customer' ? 'selected' : '' }}>Customer (Walk-in / Direct)</option>
+                        <option value="retailer" {{ old('party_type') === 'retailer' ? 'selected' : '' }}>Retailer / Dealer</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="retailer_name_wrap" style="display: {{ old('party_type', 'customer') === 'retailer' ? 'block' : 'none' }};">
+                    <label for="retailer_name" class="form-label">Official Registered Retailer Name *</label>
+                    <input type="text" id="retailer_name" name="retailer_name" class="form-control" value="{{ old('retailer_name') }}" placeholder="Exact registered name on Amaron portal">
+                </div>
+
                 <div class="form-group">
                     <label for="customer_name" class="form-label">Customer Name *</label>
                     <input type="text" id="customer_name" name="customer_name" class="form-control" value="{{ old('customer_name') }}" placeholder="Full Customer Name" required>
@@ -316,6 +337,20 @@ document.addEventListener('DOMContentLoaded', function() {
             prorataWrap.style.display = this.checked ? 'block' : 'none';
             if (!this.checked) document.getElementById('prorata_percentage').value = '';
         });
+    }
+
+    // Party Type (Customer / Retailer) Toggle
+    const partyTypeSelect = document.getElementById('party_type');
+    const retailerWrap = document.getElementById('retailer_name_wrap');
+    const retailerInput = document.getElementById('retailer_name');
+    if (partyTypeSelect && retailerWrap) {
+        const syncRetailerField = () => {
+            const isRetailer = partyTypeSelect.value === 'retailer';
+            retailerWrap.style.display = isRetailer ? 'block' : 'none';
+            if (retailerInput) retailerInput.required = isRetailer;
+        };
+        partyTypeSelect.addEventListener('change', syncRetailerField);
+        syncRetailerField();
     }
 
     // Service Battery Toggle

@@ -12,6 +12,7 @@ class BatteryComplaint extends Model
 
     protected $fillable = [
         'battery_type',
+        'battery_source',
         'battery_serial_number',
         'product_model',
         'product_segment',
@@ -19,6 +20,8 @@ class BatteryComplaint extends Model
         'case_number',
         'complaint_date',
         'customer_name',
+        'party_type',
+        'retailer_name',
         'customer_mobile',
         'location',
         'purchase_date',
@@ -304,5 +307,48 @@ class BatteryComplaint extends Model
     public function setDeliveryModeAttribute($value)
     {
         $this->attributes['delivery_mode'] = $value ? mb_strtoupper(trim($value), 'UTF-8') : null;
+    }
+
+    public function setRetailerNameAttribute($value)
+    {
+        $this->attributes['retailer_name'] = $value ? mb_strtoupper(trim($value), 'UTF-8') : null;
+    }
+
+    public function isOutOfWarranty(): bool
+    {
+        $status = $this->battery_connect_data['warranty_status'] ?? '';
+        return !empty($status) && (bool) preg_match('/out\s*of\s*warranty|expired|no\s*warranty/i', $status);
+    }
+
+    /**
+     * Return reason string if complaint is NOT eligible for automated CRM Case creation, or null if eligible.
+     */
+    public function getCrmIneligibleReason(): ?string
+    {
+        if (strtoupper($this->battery_type ?? '') !== 'TW') {
+            return 'Only TW batteries are enabled for CRM auto-creation.';
+        }
+        if ($this->complaint_status !== 'Open') {
+            return 'Complaint is not Open.';
+        }
+        if (!empty($this->case_number)) {
+            return 'CRM Case Number already exists.';
+        }
+        if (strtoupper($this->battery_source ?? 'AF') === 'OEM') {
+            return 'OEM battery (auto CRM skipped).';
+        }
+        if ($this->is_prorata || $this->isOutOfWarranty()) {
+            return 'Pro-rata / Out of Warranty (auto CRM skipped).';
+        }
+        if ($this->isLeadTimeExceeded()) {
+            return 'Lead time > 90 days (auto CRM skipped).';
+        }
+
+        return null;
+    }
+
+    public function isCrmAutoEligible(): bool
+    {
+        return $this->getCrmIneligibleReason() === null;
     }
 }

@@ -400,8 +400,11 @@ class BatteryComplaintController extends Controller
 
         $caseNumber = !empty($validated['case_number']) ? trim($validated['case_number']) : (empty($imagePath) ? 'NO ONLINE' : null);
 
+        $partyType = strtolower($validated['party_type'] ?? 'customer');
+
         $complaint = BatteryComplaint::create([
             'battery_type' => !empty($validated['battery_type']) ? strtoupper(trim($validated['battery_type'])) : 'TW',
+            'battery_source' => !empty($validated['battery_source']) ? strtoupper(trim($validated['battery_source'])) : 'AF',
             'battery_serial_number' => trim($validated['battery_serial_number']),
             'product_model' => !empty($validated['product_model']) ? trim($validated['product_model']) : null,
             'product_segment' => !empty($validated['product_segment']) ? trim($validated['product_segment']) : (!empty($connectData['product_segment']) ? trim($connectData['product_segment']) : (!empty($validated['battery_type']) && strtoupper($validated['battery_type']) === 'FW' ? 'FW' : 'TW')),
@@ -409,6 +412,8 @@ class BatteryComplaintController extends Controller
             'case_number' => $caseNumber,
             'complaint_date' => $validated['complaint_date'],
             'customer_name' => trim($validated['customer_name']),
+            'party_type' => $partyType,
+            'retailer_name' => $partyType === 'retailer' && !empty($validated['retailer_name']) ? trim($validated['retailer_name']) : null,
             'customer_mobile' => !empty($validated['customer_mobile']) ? trim($validated['customer_mobile']) : null,
             'location' => !empty($validated['location']) ? trim($validated['location']) : null,
             'purchase_date' => $purchaseDate,
@@ -523,6 +528,9 @@ class BatteryComplaintController extends Controller
             $validated['battery_connect_image_path'] = 'storage/' . $path;
         }
 
+        $validated['battery_source'] = !empty($validated['battery_source']) ? strtoupper(trim($validated['battery_source'])) : ($complaint->battery_source ?? 'AF');
+        $validated['party_type'] = strtolower($validated['party_type'] ?? ($complaint->party_type ?? 'customer'));
+        $validated['retailer_name'] = $validated['party_type'] === 'retailer' && !empty($validated['retailer_name']) ? trim($validated['retailer_name']) : null;
         $validated['is_prorata'] = $request->boolean('is_prorata');
         $validated['prorata_percentage'] = $request->boolean('is_prorata') ? $validated['prorata_percentage'] : null;
         $validated['is_digital_warranty'] = $request->boolean('is_digital_warranty');
@@ -897,5 +905,129 @@ class BatteryComplaintController extends Controller
         }
 
         return back()->with('success', "Complaint {$complaint->complaint_number} closed successfully!");
+    }
+
+    /**
+     * Return today's Open complaints eligible for automated CRM Case creation.
+     */
+    public function autoCreateCrmEligibleList(Request $request)
+    {
+        $todayDate = date('Y-m-d');
+
+        $openComplaints = BatteryComplaint::active()
+            ->where('complaint_status', 'Open')
+            ->where('battery_type', 'TW')
+            ->whereDate('complaint_date', $todayDate)
+            ->where(function ($q) {
+                $q->whereNull('case_number')->orWhere('case_number', '');
+            })
+            ->where(function ($q) {
+                $q->whereNull('battery_source')->orWhere('battery_source', '!=', 'OEM');
+            })
+            ->where('is_prorata', false)
+            ->orderBy('complaint_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $eligible = $openComplaints->filter(fn ($c) => $c->isCrmAutoEligible())
+            ->values()
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'complaint_number' => $c->complaint_number,
+                'battery_serial_number' => $c->battery_serial_number,
+                'battery_type' => $c->battery_type ?? 'TW',
+                'party_type' => $c->party_type ?? 'customer',
+                'retailer_name' => $c->retailer_name,
+                'customer_name' => $c->customer_name,
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'count' => $eligible->count(),
+            'results' => $eligible,
+        ]);
+    }
+
+    /**
+     * One-click Automated CRM Case Creation on Amara Raja Salesforce Portal
+     */
+    public function autoCreateCrmCase(Request $request, $id)
+    {
+        @set_time_limit(240);
+        $complaint = BatteryComplaint::active()->findOrFail($id);
+
+        if ($reason = $complaint->getCrmIneligibleReason()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'INELIGIBLE',
+                'message' => $reason,
+            ], 422);
+        }
+
+        // Release PHP session lock immediately so other tabs (e.g., new Inward entry) work simultaneously
+        if (session()->isStarted()) {
+            session()->save();
+        }
+
+        if ($request->boolean('async')) {
+            return response()->json($this->batteryConnectService->startCrmCase($complaint));
+        }
+
+        $result = $this->batteryConnectService->createCrmCase($complaint);
+
+        if ($result['success'] && !empty($result['case_number'])) {
+            $this->saveCrmResultToComplaint($complaint, $result);
+        }
+
+        return response()->json($result, 200);
+    }
+
+    /**
+     * Poll async CRM Case Creation status and persist generated Case Number when finished.
+     */
+    public function autoCreateCrmCaseStatus(Request $request, $id)
+    {
+        $jobId = (string) $request->query('job_id', '');
+        if ($jobId === '') {
+            return response()->json([
+                'success' => false,
+                'status' => 'failed',
+                'message' => 'Missing job_id.',
+            ], 422);
+        }
+
+        $complaint = BatteryComplaint::active()->findOrFail($id);
+        $result = $this->batteryConnectService->getCrmJobStatus($jobId);
+
+        if (($result['status'] ?? '') === 'running') {
+            return response()->json($result);
+        }
+
+        if (!empty($result['success']) && !empty($result['case_number'])) {
+            $this->saveCrmResultToComplaint($complaint, $result);
+        }
+
+        return response()->json($result);
+    }
+
+    private function saveCrmResultToComplaint(BatteryComplaint $complaint, array $result): void
+    {
+        $updateData = [
+            'case_number' => trim($result['case_number']),
+        ];
+
+        if (!empty($result['customer_mobile']) && empty($complaint->customer_mobile)) {
+            $updateData['customer_mobile'] = trim($result['customer_mobile']);
+        }
+
+        $complaint->update($updateData);
+    }
+
+    /**
+     * Launch headed browser for Salesforce CRM portal login
+     */
+    public function openCrmLoginBrowser()
+    {
+        return response()->json($this->batteryConnectService->openCrmLoginBrowser());
     }
 }
