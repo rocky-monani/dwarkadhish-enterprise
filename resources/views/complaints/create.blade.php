@@ -143,14 +143,15 @@
                     </select>
                 </div>
 
-                <div class="form-group" id="retailer_name_wrap" style="display: {{ old('party_type', 'customer') === 'retailer' ? 'block' : 'none' }};">
+                <div class="form-group retailer-ac-wrap" id="retailer_name_wrap" style="display: {{ old('party_type', 'customer') === 'retailer' ? 'block' : 'none' }};">
                     <label for="retailer_name" class="form-label">Official Registered Retailer Name *</label>
-                    <input type="text" id="retailer_name" name="retailer_name" class="form-control" value="{{ old('retailer_name') }}" placeholder="Exact registered name on Amaron portal">
+                    <input type="text" id="retailer_name" name="retailer_name" class="form-control" value="{{ old('retailer_name') }}" placeholder="Type to search or add retailer name" autocomplete="off">
+                    <div id="retailer_ac_dropdown" class="retailer-ac-list"></div>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="customer_name_wrap" style="display: {{ old('party_type', 'customer') === 'retailer' ? 'none' : 'block' }};">
                     <label for="customer_name" class="form-label">Customer Name *</label>
-                    <input type="text" id="customer_name" name="customer_name" class="form-control" value="{{ old('customer_name') }}" placeholder="Full Customer Name" required>
+                    <input type="text" id="customer_name" name="customer_name" class="form-control" value="{{ old('customer_name') }}" placeholder="Full Customer Name">
                 </div>
 
                 <div class="form-group">
@@ -267,6 +268,7 @@
     </form>
 
 </div>
+@include('complaints.partials.retailer_autocomplete')
 @endsection
 
 @push('scripts')
@@ -343,11 +345,15 @@ document.addEventListener('DOMContentLoaded', function() {
     const partyTypeSelect = document.getElementById('party_type');
     const retailerWrap = document.getElementById('retailer_name_wrap');
     const retailerInput = document.getElementById('retailer_name');
+    const customerWrap = document.getElementById('customer_name_wrap');
+    const customerInput = document.getElementById('customer_name');
     if (partyTypeSelect && retailerWrap) {
         const syncRetailerField = () => {
             const isRetailer = partyTypeSelect.value === 'retailer';
             retailerWrap.style.display = isRetailer ? 'block' : 'none';
             if (retailerInput) retailerInput.required = isRetailer;
+            if (customerWrap) customerWrap.style.display = isRetailer ? 'none' : 'block';
+            if (customerInput) customerInput.required = !isRetailer;
         };
         partyTypeSelect.addEventListener('change', syncRetailerField);
         syncRetailerField();
@@ -468,7 +474,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 showToast('Battery details fetched and populated.', 'success');
 
                 // Focus operator entry field: Customer Name
-                document.getElementById('customer_name').focus();
+                const focusTarget = (partyTypeSelect && partyTypeSelect.value === 'retailer')
+                    ? document.getElementById('retailer_name')
+                    : document.getElementById('customer_name');
+                if (focusTarget) focusTarget.focus();
             } else if (data.status === 'AUTH_REQUIRED') {
                 showToast('Battery Connect session requires login / OTP verification.', 'warning');
                 openBatteryConnectLoginBrowser();

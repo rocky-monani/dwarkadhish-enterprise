@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBatteryComplaintRequest;
 use App\Http\Requests\UpdateBatteryComplaintRequest;
 use App\Models\BatteryComplaint;
+use App\Models\Retailer;
 use App\Services\BatteryConnectService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -26,8 +27,9 @@ class BatteryComplaintController extends Controller
     {
         $batteryType = strtoupper($request->query('battery_type', 'TW'));
         $nextComplaintNumber = BatteryComplaint::getNextComplaintNumber($batteryType);
+        $retailers = Retailer::orderBy('name')->pluck('name')->values();
 
-        return view('complaints.create', compact('nextComplaintNumber', 'batteryType'));
+        return view('complaints.create', compact('nextComplaintNumber', 'batteryType', 'retailers'));
     }
 
     /**
@@ -401,6 +403,18 @@ class BatteryComplaintController extends Controller
         $caseNumber = !empty($validated['case_number']) ? trim($validated['case_number']) : (empty($imagePath) ? 'NO ONLINE' : null);
 
         $partyType = strtolower($validated['party_type'] ?? 'customer');
+        $retailerName = $partyType === 'retailer' && !empty($validated['retailer_name']) ? trim($validated['retailer_name']) : null;
+        $customerName = $partyType === 'retailer'
+            ? ($retailerName ?: trim($validated['customer_name'] ?? ''))
+            : trim($validated['customer_name'] ?? '');
+
+        if ($partyType === 'retailer' && !empty($retailerName)) {
+            [$savedRetailer, $wasNewRetailer] = Retailer::ensureExists($retailerName);
+            $retailerName = $savedRetailer->name;
+            $customerName = $savedRetailer->name;
+        } else {
+            $wasNewRetailer = false;
+        }
 
         $complaint = BatteryComplaint::create([
             'battery_type' => !empty($validated['battery_type']) ? strtoupper(trim($validated['battery_type'])) : 'TW',
@@ -411,9 +425,9 @@ class BatteryComplaintController extends Controller
             'complaint_number' => trim($validated['complaint_number']),
             'case_number' => $caseNumber,
             'complaint_date' => $validated['complaint_date'],
-            'customer_name' => trim($validated['customer_name']),
+            'customer_name' => $customerName,
             'party_type' => $partyType,
-            'retailer_name' => $partyType === 'retailer' && !empty($validated['retailer_name']) ? trim($validated['retailer_name']) : null,
+            'retailer_name' => $retailerName,
             'customer_mobile' => !empty($validated['customer_mobile']) ? trim($validated['customer_mobile']) : null,
             'location' => !empty($validated['location']) ? trim($validated['location']) : null,
             'purchase_date' => $purchaseDate,
@@ -433,10 +447,24 @@ class BatteryComplaintController extends Controller
         ]);
 
         if ($request->input('action') === 'save_and_print') {
-            return redirect()->route('complaints.print', $complaint->id);
+            $redirect = redirect()->route('complaints.print', $complaint->id);
+            if (!empty($wasNewRetailer)) {
+                $redirect->with('new_retailer_added', $retailerName);
+            }
+            return $redirect;
         }
 
-        return redirect()->route('complaints.create')->with('success', "Battery complaint inward record saved successfully! Sent to Pending Cases list for Operator 2.");
+        $msg = "Battery complaint inward record saved successfully! Sent to Pending Cases list for Operator 2.";
+        if (!empty($wasNewRetailer)) {
+            $msg .= " New retailer added: \"{$retailerName}\".";
+        }
+
+        $redirect = redirect()->route('complaints.create')->with('success', $msg);
+        if (!empty($wasNewRetailer)) {
+            $redirect->with('new_retailer_added', $retailerName);
+        }
+
+        return $redirect;
     }
 
     /**
@@ -511,8 +539,9 @@ class BatteryComplaintController extends Controller
     public function edit($id)
     {
         $complaint = BatteryComplaint::active()->findOrFail($id);
+        $retailers = Retailer::orderBy('name')->pluck('name')->values();
 
-        return view('complaints.edit', compact('complaint'));
+        return view('complaints.edit', compact('complaint', 'retailers'));
     }
 
     /**
@@ -531,11 +560,21 @@ class BatteryComplaintController extends Controller
         $validated['battery_source'] = !empty($validated['battery_source']) ? strtoupper(trim($validated['battery_source'])) : ($complaint->battery_source ?? 'AF');
         $validated['party_type'] = strtolower($validated['party_type'] ?? ($complaint->party_type ?? 'customer'));
         $validated['retailer_name'] = $validated['party_type'] === 'retailer' && !empty($validated['retailer_name']) ? trim($validated['retailer_name']) : null;
+        if ($validated['party_type'] === 'retailer' && !empty($validated['retailer_name'])) {
+            $validated['customer_name'] = $validated['retailer_name'];
+        }
         $validated['is_prorata'] = $request->boolean('is_prorata');
         $validated['prorata_percentage'] = $request->boolean('is_prorata') ? $validated['prorata_percentage'] : null;
         $validated['is_digital_warranty'] = $request->boolean('is_digital_warranty');
         $validated['is_service_battery_given'] = $request->boolean('is_service_battery_given');
         $validated['service_battery_number'] = $request->boolean('is_service_battery_given') ? trim($validated['service_battery_number'] ?? '') : null;
+
+        $wasNewRetailer = false;
+        if ($validated['party_type'] === 'retailer' && !empty($validated['retailer_name'])) {
+            [$savedRetailer, $wasNewRetailer] = Retailer::ensureExists($validated['retailer_name']);
+            $validated['retailer_name'] = $savedRetailer->name;
+            $validated['customer_name'] = $savedRetailer->name;
+        }
 
         // Auto set closed_by if status changed to Closed or Rejected
         if (isset($validated['complaint_status']) && in_array($validated['complaint_status'], ['Closed', 'Rejected']) && $complaint->complaint_status === 'Open') {
@@ -545,7 +584,17 @@ class BatteryComplaintController extends Controller
 
         $complaint->update($validated);
 
-        return redirect()->route('complaints.show', $complaint->id)->with('success', 'Record updated successfully.');
+        $msg = 'Record updated successfully.';
+        if ($wasNewRetailer) {
+            $msg .= " New retailer added: \"{$validated['retailer_name']}\".";
+        }
+
+        $redirect = redirect()->route('complaints.show', $complaint->id)->with('success', $msg);
+        if ($wasNewRetailer) {
+            $redirect->with('new_retailer_added', $validated['retailer_name']);
+        }
+
+        return $redirect;
     }
 
     /**
@@ -1029,5 +1078,37 @@ class BatteryComplaintController extends Controller
     public function openCrmLoginBrowser()
     {
         return response()->json($this->batteryConnectService->openCrmLoginBrowser());
+    }
+
+    public function searchRetailers(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $query = Retailer::orderBy('name');
+        if ($q !== '') {
+            $query->where('name', 'like', '%' . $q . '%');
+        }
+
+        return response()->json([
+            'success' => true,
+            'results' => $query->limit(25)->pluck('name'),
+        ]);
+    }
+
+    public function storeRetailer(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:200',
+        ]);
+
+        [$retailer, $wasCreated] = Retailer::ensureExists($validated['name']);
+
+        return response()->json([
+            'success' => true,
+            'created' => $wasCreated,
+            'name' => $retailer->name,
+            'message' => $wasCreated
+                ? "New retailer added: \"{$retailer->name}\""
+                : "Retailer \"{$retailer->name}\" already exists.",
+        ]);
     }
 }

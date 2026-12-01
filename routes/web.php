@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExcelController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\PrintController;
+use App\Http\Controllers\RetailerController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\EnsureAdminRole;
 use App\Http\Middleware\EnsureCanEdit;
@@ -30,6 +31,12 @@ Route::middleware('auth')->group(function () {
     // ==========================================
     Route::middleware(EnsureCanEdit::class)->group(function () {
         Route::get('/complaints/create', [BatteryComplaintController::class, 'create'])->name('complaints.create');
+        Route::get('/retailers/search', [BatteryComplaintController::class, 'searchRetailers'])->name('retailers.search');
+        Route::post('/retailers', [BatteryComplaintController::class, 'storeRetailer'])->name('retailers.store');
+
+        Route::get('/retailer-master', [RetailerController::class, 'index'])->name('retailers.index');
+        Route::post('/retailer-master', [RetailerController::class, 'store'])->name('retailers.master_store');
+        Route::put('/retailer-master/{id}', [RetailerController::class, 'update'])->name('retailers.update');
         Route::post('/complaints/check-duplicate', [BatteryComplaintController::class, 'checkDuplicate'])->name('complaints.check_duplicate');
         Route::post('/complaints/fetch-battery', [BatteryComplaintController::class, 'fetchBatteryConnect'])->name('complaints.fetch_battery');
         Route::post('/complaints/open-login-browser', [BatteryComplaintController::class, 'openLoginBrowser'])->name('complaints.open_login_browser');
@@ -89,5 +96,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/test-reminder', [SettingsController::class, 'testReminder'])->name('settings.test_reminder');
         Route::post('/settings/run-reminders', [SettingsController::class, 'runReminders'])->name('settings.run_reminders');
         Route::post('/settings/whatsapp-login', [SettingsController::class, 'openWhatsAppLogin'])->name('settings.whatsapp_login');
+
+        Route::delete('/retailer-master/{id}', [RetailerController::class, 'destroy'])->name('retailers.destroy');
+        Route::post('/retailer-master/{id}/restore', [RetailerController::class, 'restore'])->name('retailers.restore');
     });
 });

@@ -84,24 +84,35 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label class="form-label" for="party_type">Entry For</label>
-                        <select name="party_type" id="party_type" class="form-control" onchange="document.getElementById('edit_retailer_wrap').style.display = this.value === 'retailer' ? 'block' : 'none';">
+                        <select name="party_type" id="party_type" class="form-control" onchange="syncEditPartyType()">
                             <option value="customer" {{ old('party_type', $complaint->party_type ?? 'customer') === 'customer' ? 'selected' : '' }}>Customer</option>
                             <option value="retailer" {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'selected' : '' }}>Retailer</option>
                         </select>
                     </div>
 
-                    <div class="form-group" id="edit_retailer_wrap" style="display: {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'block' : 'none' }};">
-                        <label class="form-label" for="retailer_name">Official Registered Retailer Name</label>
+                    <div class="form-group retailer-ac-wrap" id="edit_retailer_wrap" style="display: {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'block' : 'none' }};">
+                        <label class="form-label" for="retailer_name">Official Registered Retailer Name <span style="color:red;">*</span></label>
                         <input type="text" name="retailer_name" id="retailer_name" class="form-control"
-                            value="{{ old('retailer_name', $complaint->retailer_name) }}" placeholder="Exact name on Amaron portal">
+                            value="{{ old('retailer_name', $complaint->retailer_name) }}" placeholder="Type to search or add retailer name" autocomplete="off">
+                        <div id="retailer_ac_dropdown" class="retailer-ac-list"></div>
                     </div>
 
-                    <div class="form-group">
+                    <div class="form-group" id="edit_customer_wrap" style="display: {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'none' : 'block' }};">
                         <label class="form-label" for="customer_name">Customer Name <span
                                 style="color:red;">*</span></label>
                         <input type="text" name="customer_name" id="customer_name" class="form-control"
-                            value="{{ old('customer_name', $complaint->customer_name) }}" required>
+                            value="{{ old('customer_name', $complaint->customer_name) }}">
                     </div>
+                    <script>
+                    function syncEditPartyType() {
+                        const isRet = document.getElementById('party_type').value === 'retailer';
+                        document.getElementById('edit_retailer_wrap').style.display = isRet ? 'block' : 'none';
+                        document.getElementById('retailer_name').required = isRet;
+                        document.getElementById('edit_customer_wrap').style.display = isRet ? 'none' : 'block';
+                        document.getElementById('customer_name').required = !isRet;
+                    }
+                    document.addEventListener('DOMContentLoaded', syncEditPartyType);
+                    </script>
 
                     <div class="form-group">
                         <label class="form-label" for="customer_mobile">Customer Mobile Number (Optional)</label>
@@ -306,6 +317,7 @@
             </div>
         </form>
     </div>
+@include('complaints.partials.retailer_autocomplete')
 @endsection
 
 @push('scripts')
