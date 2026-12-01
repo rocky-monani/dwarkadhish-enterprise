@@ -97,8 +97,8 @@
                         <div id="retailer_ac_dropdown" class="retailer-ac-list"></div>
                     </div>
 
-                    <div class="form-group" id="edit_customer_wrap" style="display: {{ old('party_type', $complaint->party_type ?? 'customer') === 'retailer' ? 'none' : 'block' }};">
-                        <label class="form-label" for="customer_name">Customer Name <span
+                    <div class="form-group" id="edit_customer_wrap">
+                        <label class="form-label" id="edit_customer_label" for="customer_name">Customer Name <span
                                 style="color:red;">*</span></label>
                         <input type="text" name="customer_name" id="customer_name" class="form-control"
                             value="{{ old('customer_name', $complaint->customer_name) }}">
@@ -108,8 +108,17 @@
                         const isRet = document.getElementById('party_type').value === 'retailer';
                         document.getElementById('edit_retailer_wrap').style.display = isRet ? 'block' : 'none';
                         document.getElementById('retailer_name').required = isRet;
-                        document.getElementById('edit_customer_wrap').style.display = isRet ? 'none' : 'block';
-                        document.getElementById('customer_name').required = !isRet;
+                        const custInp = document.getElementById('customer_name');
+                        const custLbl = document.getElementById('edit_customer_label');
+                        if (custInp) {
+                            custInp.required = !isRet;
+                            custInp.placeholder = isRet ? 'Optional (defaults to Retailer Name)' : '';
+                        }
+                        if (custLbl) {
+                            custLbl.innerHTML = isRet
+                                ? 'Customer Name (Optional)'
+                                : 'Customer Name <span style="color:red;">*</span>';
+                        }
                     }
                     document.addEventListener('DOMContentLoaded', syncEditPartyType);
                     </script>

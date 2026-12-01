@@ -411,7 +411,9 @@ class BatteryComplaintController extends Controller
         if ($partyType === 'retailer' && !empty($retailerName)) {
             [$savedRetailer, $wasNewRetailer] = Retailer::ensureExists($retailerName);
             $retailerName = $savedRetailer->name;
-            $customerName = $savedRetailer->name;
+            $customerName = !empty(trim((string) ($validated['customer_name'] ?? '')))
+                ? trim((string) $validated['customer_name'])
+                : $savedRetailer->name;
         } else {
             $wasNewRetailer = false;
         }
@@ -573,7 +575,9 @@ class BatteryComplaintController extends Controller
         if ($validated['party_type'] === 'retailer' && !empty($validated['retailer_name'])) {
             [$savedRetailer, $wasNewRetailer] = Retailer::ensureExists($validated['retailer_name']);
             $validated['retailer_name'] = $savedRetailer->name;
-            $validated['customer_name'] = $savedRetailer->name;
+            $validated['customer_name'] = !empty(trim((string) ($validated['customer_name'] ?? '')))
+                ? trim((string) $validated['customer_name'])
+                : $savedRetailer->name;
         }
 
         // Auto set closed_by if status changed to Closed or Rejected

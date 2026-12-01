@@ -149,8 +149,8 @@
                     <div id="retailer_ac_dropdown" class="retailer-ac-list"></div>
                 </div>
 
-                <div class="form-group" id="customer_name_wrap" style="display: {{ old('party_type', 'customer') === 'retailer' ? 'none' : 'block' }};">
-                    <label for="customer_name" class="form-label">Customer Name *</label>
+                <div class="form-group" id="customer_name_wrap">
+                    <label for="customer_name" id="customer_name_label" class="form-label">Customer Name *</label>
                     <input type="text" id="customer_name" name="customer_name" class="form-control" value="{{ old('customer_name') }}" placeholder="Full Customer Name">
                 </div>
 
@@ -345,15 +345,20 @@ document.addEventListener('DOMContentLoaded', function() {
     const partyTypeSelect = document.getElementById('party_type');
     const retailerWrap = document.getElementById('retailer_name_wrap');
     const retailerInput = document.getElementById('retailer_name');
-    const customerWrap = document.getElementById('customer_name_wrap');
+    const customerLabel = document.getElementById('customer_name_label');
     const customerInput = document.getElementById('customer_name');
     if (partyTypeSelect && retailerWrap) {
         const syncRetailerField = () => {
             const isRetailer = partyTypeSelect.value === 'retailer';
             retailerWrap.style.display = isRetailer ? 'block' : 'none';
             if (retailerInput) retailerInput.required = isRetailer;
-            if (customerWrap) customerWrap.style.display = isRetailer ? 'none' : 'block';
-            if (customerInput) customerInput.required = !isRetailer;
+            if (customerInput) {
+                customerInput.required = !isRetailer;
+                customerInput.placeholder = isRetailer ? 'Optional (defaults to Retailer Name)' : 'Full Customer Name';
+            }
+            if (customerLabel) {
+                customerLabel.textContent = isRetailer ? 'Customer Name (Optional)' : 'Customer Name *';
+            }
         };
         partyTypeSelect.addEventListener('change', syncRetailerField);
         syncRetailerField();
